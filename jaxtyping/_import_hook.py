@@ -235,30 +235,42 @@ class _JaxtypingLoader(SourceFileLoader):
     def source_to_code(self, data, path, fullname=None, *, _optimize=-1):
         source = decode_source(data)
         if sys.version_info >= (3, 15):
-            compile_kwargs = {"module": fullname}
+            tree = _call_with_frames_removed(
+                compile,
+                source,
+                path,
+                "exec",
+                ast.PyCF_ONLY_AST,
+                dont_inherit=True,
+                optimize=_optimize,
+                module=fullname,
+            )
         else:
-            compile_kwargs = {}
-        tree = _call_with_frames_removed(
-            compile,
-            source,
-            path,
-            "exec",
-            ast.PyCF_ONLY_AST,
-            dont_inherit=True,
-            optimize=_optimize,
-            **compile_kwargs,
-        )
+            tree = _call_with_frames_removed(
+                compile,
+                source,
+                path,
+                "exec",
+                ast.PyCF_ONLY_AST,
+                dont_inherit=True,
+                optimize=_optimize,
+            )
         tree = JaxtypingTransformer(typechecker=self._typechecker).visit(tree)
         ast.fix_missing_locations(tree)
-        return _call_with_frames_removed(
-            compile,
-            tree,
-            path,
-            "exec",
-            dont_inherit=True,
-            optimize=_optimize,
-            **compile_kwargs,
-        )
+        if sys.version_info >= (3, 15):
+            return _call_with_frames_removed(
+                compile,
+                tree,
+                path,
+                "exec",
+                dont_inherit=True,
+                optimize=_optimize,
+                module=fullname,
+            )
+        else:
+            return _call_with_frames_removed(
+                compile, tree, path, "exec", dont_inherit=True, optimize=_optimize
+            )
 
     def exec_module(self, module):
         # Use a custom optimization marker - the import lock should make this monkey
